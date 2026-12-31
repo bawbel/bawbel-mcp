@@ -21,6 +21,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `check_pins` works again with scanner 1.5.1. It ran `bawbel check-pins --format json`, an
+  option that command does not have, so every call returned the scanner's usage message. It
+  now runs `bawbel check-pins --fail-on-drift` and reads the exit code and the scanner's text
+  together. The first line is `NO DRIFT`, `DRIFT DETECTED` or `NO PINS`; anything it does not
+  recognize is an `Error:`, never a no-drift answer. Files that are not pinned yet are named as
+  not checked. The result no longer says "Clean" (#38).
 - AVE JSON responses are no longer cut at the 100 KB scan-content limit, which broke a full
   record list; oversized responses fail with a message (#20).
 
