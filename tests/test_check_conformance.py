@@ -418,10 +418,10 @@ def test_every_scan_tool_passes_its_temporary_file_after_a_double_dash(monkeypat
     monkeypatch.setattr(server, "_fetch_url", lambda url: ('{"name": "x"}', None))
     arg = "https://example.com" if tool == "scan_server_card" else "Summarise the notes."
     getattr(server, tool)(arg)
-    assert len(calls) == 1
-    cmd = calls[0]
-    assert cmd[-3:-1] == ["json", "--"]
-    assert cmd[-1].startswith("/") or cmd[-1][1:3] == ":\\"  # an absolute path made by the server
+    assert calls  # a tool may start the scanner more than once; every call must follow the rule
+    for cmd in calls:
+        assert cmd[-3:-1] == ["json", "--"], cmd
+        assert cmd[-1].startswith("/") or cmd[-1][1:3] == ":\\"  # an absolute path made by the server
 
 
 @REAL_SCANNER
