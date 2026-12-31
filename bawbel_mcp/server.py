@@ -26,6 +26,7 @@ The server runs over stdio only and reads no command-line arguments.
 """
 
 import json
+import re
 import subprocess  # nosec B404  # noqa: S404
 import tempfile
 import urllib.error
@@ -51,6 +52,7 @@ mcp = FastMCP(
 )
 
 LIST_LIMIT = 50  # list_ave shows at most this many records
+PINS_TIMEOUT_SEC = 30  # check_pins waits this long for `bawbel check-pins`
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -712,6 +714,58 @@ def list_ave(
     return "\n".join(lines)
 
 
+# `bawbel check-pins` has no machine-readable output, so check_pins reads its exit code and its
+# text together. A result that does not match one of these three is an error, never a no-drift answer.
+_PINS_NO_DRIFT = re.compile(r"All (\d+) pinned file\(s\) match their pins.*no drift detected")
+_PINS_DRIFT = re.compile(r"(\d+) file\(s\) have drifted from their pins")
+_PINS_NO_FILE = "No .bawbel-pins.json found"
+# The corners and sides of the scanner's advice box. Not the horizontal rule of its table.
+_BOX_CHARS = "\u256d\u256e\u2570\u256f\u2502"
+
+
+def _pins_unpinned_note(stdout: str) -> list[str]:
+    """The scanner's note about files that are not pinned yet. Those files were not checked."""
+    lines = stdout.splitlines()
+    for i, line in enumerate(lines):
+        if "not yet pinned" in line:
+            note = [line.strip()]
+            for following in lines[i + 1 :]:
+                if not following.strip() or not following[0].isspace():
+                    break
+                note.append(following.rstrip())
+            return note + ["Those files were not checked."]
+    return []
+
+
+def _pins_drift_section(stdout: str) -> list[str]:
+    """The scanner's text after the drift line, up to its advice box."""
+    section: list[str] = []
+    started = False
+    for line in stdout.splitlines():
+        if not started:
+            started = "have drifted from their pins" in line
+            continue
+        if line.strip()[:1] in tuple(_BOX_CHARS) or "What to do" in line:
+            break
+        section.append(line.rstrip())
+    while section and not section[-1].strip():
+        section.pop()
+    return section
+
+
+def _pins_error(returncode: int, stdout: str, stderr: str) -> str:
+    err_lines = [line for line in stderr.strip().splitlines() if line.strip()]
+    if err_lines and err_lines[-1].startswith("Error:"):
+        return err_lines[-1]
+    detail = (stderr.strip() or stdout.strip())[-400:]
+    if not detail:
+        return f"Error: bawbel check-pins exited with {returncode} and printed nothing"
+    return (
+        f"Error: bawbel check-pins exited with {returncode} and printed text "
+        f"this tool does not recognize: {detail}"
+    )
+
+
 @mcp.tool()
 def check_pins(path: str = ".") -> str:
     """
@@ -721,6 +775,10 @@ def check_pins(path: str = ".") -> str:
     stored in .bawbel-pins.json. Reports any files that changed after
     the last audit.
 
+    The first line of the result is NO DRIFT, DRIFT DETECTED, NO PINS or
+    Error. Files that are not pinned yet are not checked, and the result
+    says so. A result this tool does not recognize is an Error, never NO DRIFT.
+
     Run bawbel pin <path> from the CLI to create the initial pin file.
 
     Args:
@@ -728,50 +786,48 @@ def check_pins(path: str = ".") -> str:
     """
     try:
         result = subprocess.run(  # nosec B603  # noqa: S603
-            ["bawbel", "check-pins", path, "--format", "json"],
+            # "--" ends the options, so a path that starts with a dash is read as a path.
+            ["bawbel", "check-pins", "--fail-on-drift", "--", path],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=PINS_TIMEOUT_SEC,
         )
     except subprocess.TimeoutExpired:
         return "Error: pin check timed out"
     except FileNotFoundError:
         return "Error: bawbel CLI not found. Install with: pip install bawbel-scanner"
 
-    raw = result.stdout.strip()
-    if not raw:
-        stderr = result.stderr.strip()
-        if "No pin file found" in stderr or result.returncode == 1:
-            return (
-                f"No .bawbel-pins.json found in {path}.\n"
-                "Run 'bawbel pin <path>' from the CLI to create initial pins."
-            )
-        return stderr or "No output from pin check"
+    code, out, err = result.returncode, result.stdout, result.stderr
 
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        return raw
+    no_drift = _PINS_NO_DRIFT.search(out)
+    if code == 0 and no_drift:
+        return "\n".join(
+            [f"NO DRIFT: all {no_drift.group(1)} pinned files match their pins."]
+            + _pins_unpinned_note(out)
+        )
 
-    drifted = data.get("drifted", [])
-    pinned = data.get("pinned_count", 0)
+    drifted = _PINS_DRIFT.search(out)
+    if code == 2 and drifted:
+        lines = [f"DRIFT DETECTED: {drifted.group(1)} pinned file(s) changed after they were pinned."]
+        lines.extend(_pins_drift_section(out))
+        lines.extend(_pins_unpinned_note(out))
+        lines.append(
+            "Review the changed files, for example with git diff or 'bawbel report <file>'. "
+            "After the review, a person can record the new state of a file with "
+            "'bawbel pin --update <file>'."
+        )
+        return "\n".join(lines)
 
-    if not drifted:
-        return f"Clean: all {pinned} pinned files match their stored hashes."
+    if code == 1 and _PINS_NO_FILE in out:
+        lines = [
+            f"NO PINS: no .bawbel-pins.json found in {path}. Nothing was checked.",
+            "To create the pins, a person runs 'bawbel pin <path>' from the CLI.",
+        ]
+        if err.strip():
+            lines.append(f"Scanner warning: {err.strip()[-400:]}")
+        return "\n".join(lines)
 
-    lines = [f"DRIFT DETECTED: {len(drifted)} of {pinned} files changed", ""]
-    for f in drifted:
-        lines.append(f"  {f.get('file', '')}")
-        lines.append(f"    Pinned:  {f.get('pinned_hash', '')[:16]}...")
-        lines.append(f"    Current: {f.get('current_hash', '')[:16]}...")
-        lines.append("")
-
-    lines.append(
-        "Action: review the changed files with 'bawbel report <file>'. "
-        "If safe, re-pin with 'bawbel pin --update <file>'."
-    )
-
-    return "\n".join(lines)
+    return _pins_error(code, out, err)
 
 
 # ── Resources ──────────────────────────────────────────────────────────────────
