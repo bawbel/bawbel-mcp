@@ -422,6 +422,12 @@ def scan_chain(content: str, no_ignore: bool = False) -> str:
     return _format_scan_result(result)
 
 
+# Unicode categories that change what a person reads or where a line ends: control characters
+# (Cc), format characters such as direction marks and zero width characters (Cf), and line and
+# paragraph separators (Zl, Zp).
+_HIDDEN_TEXT_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+
 @mcp.tool()
 def accept_finding(
     ave_id: str,
@@ -476,9 +482,9 @@ def accept_finding(
     ):
         if not value or not value.strip():
             return f"Error: {name} is empty"
-        # What the person reads must be what runs: no control characters, which can hide text.
-        if any(unicodedata.category(ch) == "Cc" for ch in value):
-            return f"Error: {name} contains a control character"
+        # What the person reads must be what runs: no character that hides text or moves a line.
+        if any(unicodedata.category(ch) in _HIDDEN_TEXT_CATEGORIES for ch in value):
+            return f"Error: {name} contains a control or invisible character"
 
     argv = [
         "bawbel", "accept",

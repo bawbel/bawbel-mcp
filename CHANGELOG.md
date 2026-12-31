@@ -13,8 +13,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - `accept_finding` changes no file. It returns the exact `bawbel accept` command, quoted for
   a shell, for a person to review and run. Before, it wrote the suppression comment into the
   file with the reviewer name taken from the request. The name and the arguments of the tool
-  are unchanged. It no longer checks that the file exists where the server runs, and a value
-  with a control character, a line below 1, or an expiry below 1 day is an error (#36).
+  are unchanged. It no longer checks that the file exists where the server runs. A value
+  with a control, format or line-separator character (for example a direction override, a
+  zero width character or U+2028), a line below 1, or an expiry below 1 day is an error (#36).
 - AVE lookups use the AVE API (api.aveproject.org) and fall back to the published AVE
   corpus when it is unavailable; list and stats use the cached corpus. Replies name their
   source. api.piranha.bawbel.io no longer resolves (#20).
