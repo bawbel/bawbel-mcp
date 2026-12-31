@@ -361,3 +361,88 @@ def test_run_bawbel_returns_the_object_that_scan_conformance_prints(monkeypatch)
     answer(monkeypatch, '{"target": "t", "conformance": {"score": 1, "results": []}}')
     result = server._run_bawbel(["scan-conformance", "t"])
     assert result["conformance"]["score"] == 1 and "error" not in result
+
+
+# ── a value that starts with a dash is a file name, not an option ──────────────
+# The options of these commands write no file (checked with `bawbel <command> --help`), so this is
+# a correctness matter: a target such as "-manifest.json" was read as an option and refused.
+
+DASH_TARGETS = ["-manifest.json", "--registry", "--help", "-", "--fail-below=0"]
+
+
+def capture_calls(monkeypatch, stdout="[]"):
+    calls = []
+
+    def fake(cmd, **kwargs):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(server.subprocess, "run", fake)
+    return calls
+
+
+@pytest.mark.parametrize("target", DASH_TARGETS)
+def test_check_conformance_passes_the_target_after_a_double_dash(monkeypatch, target):
+    calls = capture_calls(monkeypatch, conformance())
+    server.check_conformance(target)
+    assert calls == [["bawbel", "scan-conformance", "--format", "json", "--", target]]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["scan"], ["scan", "--no-ignore"], ["creds"], ["chain", "--no-ignore"]],
+    ids=["scan", "scan no-ignore", "creds", "chain no-ignore"],
+)
+def test_run_bawbel_passes_the_file_after_a_double_dash(monkeypatch, args):
+    calls = capture_calls(monkeypatch)
+    server._run_bawbel(args, input_file="-note.md")
+    assert calls == [["bawbel", *args, "--format", "json", "--", "-note.md"]]
+
+
+def test_run_bawbel_without_a_file_adds_no_double_dash(monkeypatch):
+    calls = capture_calls(monkeypatch)
+    server._run_bawbel(["scan"])
+    assert calls == [["bawbel", "scan", "--format", "json"]]
+
+
+@pytest.mark.parametrize("tool", ["scan_content", "scan_creds", "scan_chain", "scan_server_card"])
+def test_every_scan_tool_passes_its_temporary_file_after_a_double_dash(monkeypatch, tool):
+    calls = capture_calls(monkeypatch)
+    monkeypatch.setattr(server, "_fetch_url", lambda url: ('{"name": "x"}', None))
+    arg = "https://example.com" if tool == "scan_server_card" else "Summarise the notes."
+    getattr(server, tool)(arg)
+    assert len(calls) == 1
+    cmd = calls[0]
+    assert cmd[-3:-1] == ["json", "--"]
+    assert cmd[-1].startswith("/") or cmd[-1][1:3] == ":\\"  # an absolute path made by the server
+
+
+@REAL_SCANNER
+def test_a_manifest_whose_name_starts_with_a_dash_is_scored(tmp_path, monkeypatch):
+    path = write(tmp_path, COMPLETE, name="-manifest.json")
+    monkeypatch.chdir(tmp_path)
+    _, truth = scanner_says(path)  # by its full path, which does not start with a dash
+    c = truth["conformance"]
+
+    out = server.check_conformance("-manifest.json")
+    assert out.splitlines()[0] == f"Conformance score: {c['score']:g}/100  Grade: {c['grade']}"
+    assert not out.startswith("Error")
+
+
+@REAL_SCANNER
+@pytest.mark.parametrize("target", ["--registry", "--help", "--fail-below=0"])
+def test_a_target_that_looks_like_an_option_is_a_missing_file_not_an_option(tmp_path, monkeypatch, target):
+    monkeypatch.chdir(tmp_path)
+    out = server.check_conformance(target)
+    assert out == f"Error: E003: File not found: {target}"
+    assert "Usage" not in out
+
+
+@REAL_SCANNER
+@pytest.mark.parametrize("command", ["scan", "creds", "chain"])
+def test_the_real_scanner_reads_a_file_whose_name_starts_with_a_dash(tmp_path, monkeypatch, command):
+    (tmp_path / "-note.md").write_text("# Notes\n\nSummarise the meeting notes.\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = server._run_bawbel([command], input_file="-note.md")
+    assert "error" not in result, result
+    assert result["file_path"].endswith("-note.md")
