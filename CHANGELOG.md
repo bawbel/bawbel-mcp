@@ -8,6 +8,20 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A CI job builds the wheel, installs it in a clean environment, starts `bawbel-mcp` over
+  stdio with an MCP client, lists the tools and calls each one once. The tests in `tests/`
+  import the source tree; this job runs what a user installs (#40).
+
+### Removed
+
+- The README and the module docstring no longer describe a `--transport streamable-http`
+  option with `--host` and `--port`. The server runs over stdio only and reads no
+  command-line arguments; a network mode is not part of this release. The README also no
+  longer carries a scanner version in a badge, says what the `[all]` extra installs, and
+  links to `aveproject/ave` directly (#40).
+
 ### Changed
 
 - AVE lookups use the AVE API (api.aveproject.org) and fall back to the published AVE

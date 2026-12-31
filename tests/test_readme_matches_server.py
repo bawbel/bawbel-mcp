@@ -55,8 +55,12 @@ def test_the_docstring_names_exactly_the_registered_tools():
 
 
 def test_the_readme_documents_every_environment_variable_of_the_config():
+    """The configuration section lists the server's own variables, no more and no fewer.
+
+    Other sections may name variables of the scanner (for example for the LLM stage).
+    """
     in_config = set(re.findall(r"\"(BAWBEL_[A-Z_]+)\"", Path(config.__file__).read_text("utf-8")))
-    in_readme = set(re.findall(r"`(BAWBEL_[A-Z_]+)`", README))
+    in_readme = set(re.findall(r"`(BAWBEL_[A-Z_]+)`", section(README, "AVE data and configuration")))
     assert in_config and in_config == in_readme
 
 

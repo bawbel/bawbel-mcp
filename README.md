@@ -12,9 +12,8 @@ intelligence database mid-conversation.
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/bawbel-mcp.svg)](https://pypi.org/project/bawbel-mcp/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/bawbel-mcp.svg)](https://pypi.org/project/bawbel-mcp/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![AVE Standard](https://img.shields.io/badge/AVE-records-teal.svg)](https://github.com/bawbel/ave)
+[![AVE Standard](https://img.shields.io/badge/AVE-records-teal.svg)](https://github.com/aveproject/ave)
 [![MCP Compatible](https://img.shields.io/badge/MCP-compatible-blue.svg)](https://modelcontextprotocol.io)
-[![Powered by](https://img.shields.io/badge/powered_by-bawbel--scanner_v1.2.2-1B5E3F.svg)](https://github.com/bawbel/scanner)
 
 ---
 
@@ -24,11 +23,15 @@ intelligence database mid-conversation.
 pip install bawbel-mcp
 ```
 
-Or with all detection engines (YARA, Semgrep, LLM, Magika, Sandbox):
+Or with the optional detection engines:
 
 ```bash
 pip install "bawbel-mcp[all]"
 ```
+
+With bawbel-scanner 1.5.1, `[all]` installs YARA, Semgrep, Magika and the LLM library. The LLM
+stage is active only when a model or an API key is set (`BAWBEL_LLM_MODEL` or a provider key). The
+sandbox stage is not installed by an extra; it stays off until `BAWBEL_SANDBOX_ENABLED=true` is set.
 
 ---
 
@@ -57,6 +60,8 @@ pip install "bawbel-mcp[all]"
 ---
 
 ## Usage
+
+The server runs over stdio, started by the MCP client. It reads no command-line arguments.
 
 ### Claude Desktop
 
@@ -90,12 +95,6 @@ Add to your MCP settings:
     "args": ["bawbel-mcp"]
   }
 }
-```
-
-### Remote deployment (Streamable HTTP)
-
-```bash
-uvx bawbel-mcp --transport streamable-http --host 0.0.0.0 --port 8000
 ```
 
 ---
@@ -202,7 +201,6 @@ The `bawbel` CLI must be available in PATH. Installing `bawbel-mcp` installs
 ## Related
 
 - [bawbel-scanner](https://github.com/bawbel/scanner) - CLI scanner
-- [bawbel/ave](https://github.com/bawbel/ave) - AVE standard and records
 - [aveproject/ave](https://github.com/aveproject/ave) - the AVE standard and records, an independent project
 - [bawbel.io/docs](https://bawbel.io/docs) - Full documentation
 
