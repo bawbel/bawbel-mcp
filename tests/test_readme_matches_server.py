@@ -4,6 +4,7 @@ import asyncio
 import inspect
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 from bawbel_mcp import config, server
 
@@ -84,3 +85,24 @@ def test_links_point_at_their_final_address():
     assert urls and all(u.startswith("https://") for u in urls), [
         u for u in urls if not u.startswith("https://")
     ]
+
+
+# Hosts the README may link to. A new host is added here on purpose. Examples use a name that is
+# reserved for documentation (example.com), never a real domain that somebody else may own.
+PROJECT_HOSTS = {
+    "api.aveproject.org",
+    "badge.fury.io",
+    "bawbel.io",
+    "github.com",
+    "img.shields.io",
+    "modelcontextprotocol.io",
+    "pypi.org",
+    "raw.githubusercontent.com",
+}
+
+
+def test_every_link_goes_to_a_project_host_or_a_reserved_example_domain():
+    urls = re.findall(r"https?://[^\s)\]>\"'`]+", README)
+    hosts = {urlparse(u.rstrip(".,;:")).hostname for u in urls}
+    unknown = {h for h in hosts if h not in PROJECT_HOSTS and not h.endswith("example.com")}
+    assert not unknown, unknown
