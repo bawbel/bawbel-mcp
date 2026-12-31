@@ -216,3 +216,37 @@ def test_real_scanner_a_person_running_the_command_records_the_suppression(tmp_p
     text = skill.read_text(encoding="utf-8")
     assert "bawbel-ignore: " + finding["ave_id"] in text
     assert "reviewer: Example Reviewer" in text
+
+
+# ── characters that are not control characters but change what a person reads ──
+# Unicode category Cf (format: direction marks, zero width characters), Zl (line separator)
+# and Zp (paragraph separator). A person who reads the command must see what the shell runs.
+
+FIELDS = ["ave_id", "file_path", "reason", "reviewer"]
+HIDING = {
+    "U+202E": "\u202e",  # right-to-left override, Cf
+    "U+200B": "\u200b",  # zero width space, Cf
+    "U+FEFF": "\ufeff",  # byte order mark, Cf
+    "U+2066": "\u2066",  # left-to-right isolate, Cf
+    "U+00AD": "\u00ad",  # soft hyphen, Cf
+    "U+2028": "\u2028",  # line separator, Zl
+    "U+2029": "\u2029",  # paragraph separator, Zp
+}
+
+
+@pytest.mark.parametrize("field", FIELDS)
+@pytest.mark.parametrize("char", HIDING.values(), ids=list(HIDING))
+def test_a_character_that_can_hide_text_is_refused_in_every_value(field, char):
+    for value in ("zq9" + char + "9qz", "zq99qz" + char):
+        out = call(**{field: value})
+        assert out.startswith("Error:"), out
+        assert field in out
+        assert "zq9" not in out and "9qz" not in out  # the error does not repeat the value
+        assert PREFIX not in out  # and no command is returned
+
+
+@pytest.mark.parametrize("field", FIELDS)
+def test_ordinary_non_ascii_text_is_still_accepted(field):
+    value = "José 中文"  # letters of two other scripts
+    argv = shlex.split(command_line(call(**{field: value})))
+    assert value in argv
