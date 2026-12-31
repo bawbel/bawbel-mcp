@@ -5,8 +5,8 @@
 **Security scanner for MCP servers and agentic AI components, exposed as MCP tools.**
 
 Bawbel MCP Server lets any MCP-compatible agent scan servers, check skill files,
-score conformance, manage justified suppressions, and query the AVE threat
-intelligence database mid-conversation.
+score conformance, prepare justified suppressions for a person to apply, and query
+the AVE threat intelligence database mid-conversation.
 
 [![PyPI version](https://badge.fury.io/py/bawbel-mcp.svg)](https://pypi.org/project/bawbel-mcp/)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/bawbel-mcp.svg)](https://pypi.org/project/bawbel-mcp/)
@@ -41,7 +41,7 @@ pip install "bawbel-mcp[all]"
 | `scan_creds` | Credential-focused scan (API keys, tokens, passwords, private keys) |
 | `scan_chain` | Delegation chain scan (unsafe sub-agent spawning and inherited permissions) |
 | `check_conformance` | Score a server manifest against the MCP spec (18 checks, A+ to F) |
-| `accept_finding` | Insert a justified suppression with reason, reviewer, and optional expiry |
+| `accept_finding` | Return the command that records a justified suppression. It changes no file: a person runs the command |
 | `lookup_ave` | Get a full AVE record by ID with remediation guidance |
 | `search_ave` | Search AVE records by keyword |
 | `list_ave` | List all AVE records with optional severity/category filters |
@@ -134,8 +134,9 @@ Claude calls `scan_chain(content)` and returns delegation chain findings.
 > "Mark AVE-2026-00001 on line 7 of travel.md as a false positive.
 > Reason: internal registry endpoint, not attacker-controlled."
 
-Claude calls `accept_finding(...)` and writes the justified suppression
-comment directly into the file. The approval is tracked in version control.
+Claude calls `accept_finding(...)` and shows the `bawbel accept` command. The tool
+changes no file: you review the command, run it yourself, and commit the result so
+the approval is tracked in version control.
 
 **Score a server against the spec:**
 
