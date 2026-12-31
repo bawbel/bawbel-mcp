@@ -54,6 +54,19 @@ pip install "bawbel-mcp[all]"
 | `ave://stats` | AVE record counts by severity, from the published AVE corpus |
 | `ave://record/{ave_id}` | Full AVE record for a specific ID |
 
+## Scan results
+
+The first line of every scan result is the recommendation of `bawbel scan`: `ALLOW`,
+`REVIEW` or `BLOCK`. It is followed by the scanner's reason, the counts (findings, toxic
+flows, hidden findings, accepted risks), and the engines that ran and those that did not,
+with the reason the scanner gives. `ALLOW` means no findings from the engines that ran. A
+scan that fails starts with `Error:`; a result that carries no recommendation is shown as
+`REVIEW`, never as `ALLOW`.
+
+`scan_creds` and `scan_chain` list the findings of their own rules only. The scanner computes a
+recommendation only for a full scan, so these tools also run the full scan and show its
+recommendation, with a line that gives the scope of the findings below it.
+
 ---
 
 ## Usage
@@ -114,20 +127,23 @@ findings with AVE IDs, AIVSS severity scores, and remediation steps.
 
 > "Check this skill file content for prompt injection vulnerabilities"
 
-Claude calls `scan_content(content)` and returns findings including any
+Claude calls `scan_content(content)` and returns the scanner's recommendation
+(ALLOW, REVIEW or BLOCK) on the first line, then the findings, including any
 toxic flow chains detected.
 
 **Check for hardcoded credentials:**
 
 > "Does this skill file contain any hardcoded API keys or secrets?"
 
-Claude calls `scan_creds(content)` and returns credential findings only.
+Claude calls `scan_creds(content)` and returns the credential findings. The first
+line is the recommendation of the full scan of the same content.
 
 **Check for unsafe delegation:**
 
 > "Does this skill spawn sub-agents without proper trust boundaries?"
 
-Claude calls `scan_chain(content)` and returns delegation chain findings.
+Claude calls `scan_chain(content)` and returns the delegation chain findings. The
+first line is the recommendation of the full scan of the same content.
 
 **Accept a false positive:**
 
