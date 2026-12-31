@@ -201,7 +201,7 @@ The `bawbel` CLI must be available in PATH. Installing `bawbel-mcp` installs
 ## Related
 
 - [bawbel-scanner](https://github.com/bawbel/scanner) - CLI scanner
-- [aveproject/ave](https://github.com/aveproject/ave) - the AVE standard and records, an independent project
+- [aveproject/ave](https://github.com/aveproject/ave) - the AVE standard and records, a separate project, also maintained by the founder of Bawbel
 - [bawbel.io/docs](https://bawbel.io/docs) - Full documentation
 
 ---
