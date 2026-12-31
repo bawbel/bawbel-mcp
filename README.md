@@ -104,9 +104,9 @@ Add to your MCP settings:
 **Scan a server before connecting:**
 
 > "Before I add this MCP server to my config, scan it for security issues:
-> https://api.some-mcp-server.com"
+> https://mcp.example.com"
 
-Claude calls `scan_server_card("https://api.some-mcp-server.com")` and reports
+Claude calls `scan_server_card("https://mcp.example.com")` and reports
 findings with AVE IDs, AIVSS severity scores, and remediation steps.
 
 **Check a skill file:**
@@ -138,9 +138,9 @@ comment directly into the file. The approval is tracked in version control.
 
 **Score a server against the spec:**
 
-> "Does this server follow the MCP spec? https://api.some-mcp-server.com"
+> "Does this server follow the MCP spec? https://mcp.example.com"
 
-Claude calls `check_conformance("https://api.some-mcp-server.com")` and
+Claude calls `check_conformance("https://mcp.example.com")` and
 returns a score, grade, and list of failed checks.
 
 **Look up a vulnerability:**
