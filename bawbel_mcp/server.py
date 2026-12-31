@@ -3,8 +3,8 @@ Bawbel MCP Server
 
 Exposes Bawbel Scanner functionality as MCP tools so any agent
 can scan MCP servers, check skill files, score conformance, query
-the AVE threat intelligence database, and manage justified suppressions
-mid-conversation.
+the AVE threat intelligence database, and prepare the command that
+records a justified suppression for a person to run.
 
 Tools:
     scan_content        scan raw content or a file path
@@ -12,7 +12,7 @@ Tools:
     scan_creds          credential-focused scan (AVE-2026-00047 and related)
     scan_chain          delegation chain scan (AVE-2026-00048 and related)
     check_conformance   score an MCP server manifest against the spec
-    accept_finding      insert a justified suppression into a skill file
+    accept_finding      return the command that records a justified suppression
     lookup_ave          get a full AVE record by ID
     search_ave          search AVE records by keyword
     list_ave            list all AVE records with optional filters
@@ -27,8 +27,10 @@ Usage:
 """
 
 import json
+import shlex
 import subprocess  # nosec B404  # noqa: S404
 import tempfile
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,7 +48,8 @@ mcp = FastMCP(
         "Use scan_server_card before connecting to any MCP server. "
         "Use scan_content to check skill files or system prompts. "
         "Use check_conformance to verify a server follows the MCP spec. "
-        "Use accept_finding to suppress false positives with a justified reason. "
+        "Use accept_finding to get the command that records a justified suppression: it "
+        "changes no file, and a person must review the command and run it. "
         "Use lookup_ave or search_ave to query the AVE threat intelligence database."
     ),
 )
@@ -430,68 +433,83 @@ def accept_finding(
     expires_days: Optional[int] = None,
 ) -> str:
     """
-    Insert a justified suppression comment into a skill file.
+    Return the command that records a justified suppression for a finding.
 
-    Marks a finding as a false positive or accepted risk with a
-    documented reason, reviewer, and optional expiry date. The
-    suppression is written directly into the file as a structured
-    comment that lives in version control and shows up in PR reviews.
+    This tool changes no file. It returns the exact `bawbel accept` command,
+    quoted for a shell, and a person must review it and run it. Recording an
+    exception is a decision for a person: do not run the command on their
+    behalf.
 
-    Accepted risks with an expiry date automatically resurface as
-    active findings on the next scan after the expiry date passes.
+    When a person runs the command, it inserts a structured comment into the
+    skill file that marks the finding as a false positive or an accepted risk,
+    with the reason, the reviewer, and an optional expiry date. The comment
+    lives in version control and shows up in PR reviews. Accepted risks with an
+    expiry date resurface as findings on the first scan after that date.
 
     Args:
-        ave_id:          AVE ID to suppress (e.g. AVE-2026-00001)
-        file_path:       Absolute or relative path to the skill file
-        line:            Line number of the finding to suppress
+        ave_id:          AVE ID of the finding (e.g. AVE-2026-00001)
+        file_path:       Path to the skill file, as the person who runs the command sees it
+        line:            Line number of the finding
         reason:          Why this finding is a false positive or accepted risk
-        reviewer:        Your GitHub handle or name
+        reviewer:        Name to put in the command. The person who runs it should check it;
+                         without --reviewer the scanner uses their git user name
         acceptance_type: "false-positive" (permanent) or "accepted-risk" (with expiry)
         expires_days:    Days until the accepted risk expires (required for accepted-risk)
     """
-    if not Path(file_path).exists():
-        return f"Error: file not found: {file_path}"
-
     if acceptance_type not in ("false-positive", "accepted-risk"):
         return "Error: acceptance_type must be 'false-positive' or 'accepted-risk'"
 
-    if acceptance_type == "accepted-risk" and not expires_days:
+    if acceptance_type == "accepted-risk" and expires_days is None:
         return "Error: expires_days is required for accepted-risk type"
 
-    cmd = [
-        "bawbel", "accept", ave_id, file_path,
+    if expires_days is not None and expires_days < 1:
+        return "Error: expires_days must be 1 or more"
+
+    if line < 1:
+        return "Error: line must be 1 or more"
+
+    for name, value in (
+        ("ave_id", ave_id),
+        ("file_path", file_path),
+        ("reason", reason),
+        ("reviewer", reviewer),
+    ):
+        if not value or not value.strip():
+            return f"Error: {name} is empty"
+        # What the person reads must be what runs: no control characters, which can hide text.
+        if any(unicodedata.category(ch) == "Cc" for ch in value):
+            return f"Error: {name} contains a control character"
+
+    argv = [
+        "bawbel", "accept",
         "--line", str(line),
         "--reason", reason,
         "--reviewer", reviewer,
         "--type", acceptance_type,
+    ]  # fmt: skip
+    if expires_days is not None:
+        argv.extend(["--expires", f"{expires_days}d"])
+    # "--" ends the options, so a value that starts with a dash is read as a value.
+    argv.extend(["--", ave_id, file_path])
+
+    lines = [
+        "No file was changed. A person must review this command and run it in the repository "
+        "that holds the file:",
+        "",
+        shlex.join(argv),
+        "",
+        f"Finding: {ave_id}, line {line} of {file_path}",
+        f"Type: {acceptance_type}",
+        f"Reviewer in the command: {reviewer}. It is taken from the request, so check it. "
+        "Without --reviewer the scanner uses the git user name of the person who runs it.",
     ]
-
-    if expires_days:
-        cmd.extend(["--expires", f"{expires_days}d"])
-
-    try:
-        result = subprocess.run(  # nosec B603  # noqa: S603
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if result.returncode != 0:
-            return f"Error: {result.stderr.strip() or result.stdout.strip()}"
-
-        return (
-            f"Accepted: {ave_id} on line {line} of {file_path}\n"
-            f"Type: {acceptance_type}\n"
-            f"Reason: {reason}\n"
-            f"Reviewer: {reviewer}\n"
-            + (f"Expires: {expires_days} days from today\n" if expires_days else "")
-            + "\nThe suppression comment has been written into the file. "
-            "Commit this change so the approval is tracked in version control."
-        )
-    except subprocess.TimeoutExpired:
-        return "Error: accept command timed out"
-    except FileNotFoundError:
-        return "Error: bawbel CLI not found. Install with: pip install bawbel-scanner"
+    if expires_days is not None:
+        lines.append(f"Expires: {expires_days} days after the command is run")
+    lines.append(
+        "After running it, review the change and commit it so the exception is tracked in "
+        "version control."
+    )
+    return "\n".join(lines)
 
 
 @mcp.tool()
