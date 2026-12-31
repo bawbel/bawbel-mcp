@@ -106,3 +106,9 @@ def test_every_link_goes_to_a_project_host_or_a_reserved_example_domain():
     hosts = {urlparse(u.rstrip(".,;:")).hostname for u in urls}
     unknown = {h for h in hosts if h not in PROJECT_HOSTS and not h.endswith("example.com")}
     assert not unknown, unknown
+
+
+def test_the_readme_says_who_maintains_the_ave_project():
+    """AVE is a separate project that the founder of Bawbel also maintains; it is not 'independent'."""
+    assert "independent project" not in README
+    assert "a separate project, also maintained by the founder of Bawbel" in README
