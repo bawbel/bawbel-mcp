@@ -399,6 +399,13 @@ def test_run_bawbel_passes_the_file_after_a_double_dash(monkeypatch, args):
     assert calls == [["bawbel", *args, "--format", "json", "--", "-note.md"]]
 
 
+def test_an_empty_target_still_reaches_the_scanner_after_the_double_dash(monkeypatch):
+    calls = capture_calls(monkeypatch, '{"error": "E003: File not found: ", "target": ""}')
+    out = server.check_conformance("")
+    assert calls == [["bawbel", "scan-conformance", "--format", "json", "--", ""]]
+    assert out.startswith("Error: E003")
+
+
 def test_run_bawbel_without_a_file_adds_no_double_dash(monkeypatch):
     calls = capture_calls(monkeypatch)
     server._run_bawbel(["scan"])

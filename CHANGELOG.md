@@ -28,6 +28,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   passed, failed, warned and skipped checks. "Conformant" is the scanner's own answer; when it is
   No, the reply names the REQUIRED checks that failed. An error from the scanner is shown as an
   error, and a reply without a usable score is an error, not a score of 0 (#44).
+- A target whose name starts with a dash is read as a file name. The server put the file after
+  the options without `--`, so `check_conformance("--registry")` reached the scanner as an option
+  and `-manifest.json` was refused with a usage message. The file now follows `--` in every
+  scanner call the server makes. The options of these commands write no file: this is a
+  correctness fix, with no side effect before it (#44).
 - `check_pins` works again with scanner 1.5.1. It ran `bawbel check-pins --format json`, an
   option that command does not have, so every call returned the scanner's usage message. It
   now runs `bawbel check-pins --fail-on-drift` and reads the exit code and the scanner's text

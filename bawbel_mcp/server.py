@@ -66,8 +66,9 @@ def _run_bawbel(args: list[str], input_file: Optional[str] = None) -> dict:
     Returns error dict on failure.
     """
     cmd = ["bawbel"] + args + ["--format", "json"]
-    if input_file:
-        cmd.append(input_file)
+    if input_file is not None:
+        # "--" ends the options, so a value that starts with a dash is read as a file name.
+        cmd.extend(["--", input_file])
 
     try:
         result = subprocess.run(  # nosec B603  # noqa: S603
@@ -517,7 +518,7 @@ def check_conformance(url_or_path: str) -> str:
     Args:
         url_or_path: Local path to server.json OR base URL of MCP server
     """
-    result = _run_bawbel(["scan-conformance", url_or_path])
+    result = _run_bawbel(["scan-conformance"], input_file=url_or_path)
 
     if result.get("error"):
         return f"Error: {result['error']}"
