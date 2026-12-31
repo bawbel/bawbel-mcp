@@ -27,6 +27,7 @@ Usage:
 """
 
 import json
+import math
 import re
 import subprocess  # nosec B404  # noqa: S404
 import tempfile
@@ -83,6 +84,10 @@ def _run_bawbel(args: list[str], input_file: Optional[str] = None) -> dict:
                 "toxic_flows": [],
                 "risk_score": 0,
             }
+
+        if raw.startswith("{"):
+            # `bawbel scan-conformance` prints one JSON object, and `bawbel scan` a list.
+            return json.loads(raw)
 
         start = raw.find("[")
         if start < 0:
@@ -517,35 +522,76 @@ def check_conformance(url_or_path: str) -> str:
     if result.get("error"):
         return f"Error: {result['error']}"
 
-    score = result.get("score", 0)
-    grade = result.get("grade", "?")
-    is_conformant = result.get("is_conformant", False)
-    checks = result.get("checks", [])
+    conformance = _conformance_of(result)
+    if conformance is None:
+        return "Error: the scanner returned a conformance result in an unexpected form"
 
-    lines = [
-        f"Conformance score: {score:.0f}/100  Grade: {grade}",
-        f"Conformant: {'Yes' if is_conformant else 'No (REQUIRED check failed)'}",
-        "",
+    items = conformance["results"]
+    by_status = {s: [i for i in items if i.get("status") == s] for s in CONFORMANCE_STATUSES}
+    other = [i for i in items if i.get("status") not in CONFORMANCE_STATUSES]
+    failed_required = [
+        str(i.get("check_id", "")) for i in by_status["fail"] if i.get("category") == "REQUIRED"
     ]
 
-    failed = [c for c in checks if c.get("status") == "FAIL"]
-    passed = [c for c in checks if c.get("status") == "PASS"]
-    skipped = [c for c in checks if c.get("status") == "SKIP"]
+    if conformance["is_conformant"]:
+        verdict = "Yes"
+    elif failed_required:
+        verdict = f"No (REQUIRED checks failed: {', '.join(failed_required)})"
+    else:
+        verdict = "No"
 
-    if failed:
-        lines.append(f"FAILED ({len(failed)}):")
-        for c in failed:
-            tier = c.get("tier", "")
-            name = c.get("check_id", "")
-            msg = c.get("message", "")
-            lines.append(f"  [{tier}] {name}: {msg}")
-        lines.append("")
+    lines = [
+        f"Conformance score: {conformance['score']:g}/100  Grade: {conformance['grade']}",
+        f"Conformant: {verdict}",
+        "",
+    ]
+    for heading, status in (("FAILED", "fail"), ("WARNED", "warn")):
+        if by_status[status]:
+            lines.append(f"{heading} ({len(by_status[status])}):")
+            for i in by_status[status]:
+                category, check_id, message = (
+                    i.get("category", ""),
+                    i.get("check_id", ""),
+                    i.get("message", ""),
+                )
+                lines.append(f"  [{category}] {check_id}: {message}")
+            lines.append("")
 
-    lines.append(
-        f"Passed: {len(passed)}  Failed: {len(failed)}  Skipped: {len(skipped)}"
+    counts = (
+        f"Passed: {len(by_status['pass'])}  Failed: {len(by_status['fail'])}  "
+        f"Warned: {len(by_status['warn'])}  Skipped: {len(by_status['skip'])}"
     )
+    if other:
+        counts += f"  Other: {len(other)}"
+    lines.append(counts)
 
     return "\n".join(lines)
+
+
+CONFORMANCE_STATUSES = ("pass", "fail", "warn", "skip")
+
+
+def _conformance_of(result: dict) -> Optional[dict]:
+    """The "conformance" object of a scan-conformance reply, or None when it cannot be used.
+
+    A score is shown only when the scanner reported one: a missing or malformed field is an error,
+    not a score of 0.
+    """
+    conformance = result.get("conformance")
+    if not isinstance(conformance, dict):
+        return None
+    score = conformance.get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
+        return None
+    grade = conformance.get("grade")
+    if not isinstance(grade, str) or not grade:
+        return None
+    if not isinstance(conformance.get("is_conformant"), bool):
+        return None
+    items = conformance.get("results")
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        return None
+    return conformance
 
 
 def _source_line(res) -> str:

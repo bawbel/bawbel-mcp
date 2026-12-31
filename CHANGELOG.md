@@ -21,6 +21,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `check_conformance` works with scanner 1.5.1. It returned `Error: Parse error: Extra data` for
+  every manifest, because the scanner prints one JSON object with the result under
+  `conformance`, and the tool read the output as a list of scan results. It now shows the score
+  and grade the scanner reports, the checks that failed and the checks that warn, and counts of
+  passed, failed, warned and skipped checks. "Conformant" is the scanner's own answer; when it is
+  No, the reply names the REQUIRED checks that failed. An error from the scanner is shown as an
+  error, and a reply without a usable score is an error, not a score of 0 (#44).
 - `check_pins` works again with scanner 1.5.1. It ran `bawbel check-pins --format json`, an
   option that command does not have, so every call returned the scanner's usage message. It
   now runs `bawbel check-pins --fail-on-drift` and reads the exit code and the scanner's text
