@@ -18,6 +18,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   severity and reports registry scan data as unavailable (#20).
 - Endpoints, timeouts, and limits live in `bawbel_mcp/config.py`, overridable from the
   environment and validated. The User-Agent carries the package version (#20).
+- Requires `bawbel-scanner>=1.5.1`, the version whose scan output the new result format was
+  built and tested against (#34).
 
 ### Fixed
 

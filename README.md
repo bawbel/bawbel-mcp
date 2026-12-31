@@ -207,7 +207,7 @@ other value is ignored with a warning and the default is used.
 ## Requirements
 
 - Python 3.10+
-- `bawbel-scanner>=1.2.2` (installed automatically)
+- `bawbel-scanner>=1.5.1` (installed automatically)
 - `fastmcp>=3.0.0` (installed automatically)
 
 The `bawbel` CLI must be available in PATH. Installing `bawbel-mcp` installs
