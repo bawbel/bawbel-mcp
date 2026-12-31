@@ -30,6 +30,7 @@ DRIFT = (
     "These files changed after you pinned them.\n"
     "Review the changes before using these components.\n\n"
     "  File   Pinned hash       Current hash      Pinned at\n"
+    " " + "\u2500" * 55 + " \n"
     "  a.md   79037cc58d19...   d3a73a7965d8...   2026-12-31\n\n"
     "╭" + "─" * 30 + "╮\n"
     "│ What to do:\n"
@@ -195,7 +196,7 @@ def test_real_scanner_pinning_again_ends_the_drift(pinned):
     with open(pinned / "a.md", "a", encoding="utf-8") as f:
         f.write("changed after the audit\n")
     assert server.check_pins(str(pinned)).startswith("DRIFT DETECTED")
-    assert bawbel("pin", "--update", ".", cwd=pinned).returncode == 0
+    assert bawbel("pin", "--update", "a.md", cwd=pinned).returncode == 0
     assert server.check_pins(str(pinned)).startswith("NO DRIFT")
 
 
