@@ -24,6 +24,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `accept_finding` changes no file. It returns the exact `bawbel accept` command, quoted for
+  a shell, for a person to review and run. Before, it wrote the suppression comment into the
+  file with the reviewer name taken from the request. The name and the arguments of the tool
+  are unchanged. It no longer checks that the file exists where the server runs. A value
+  with a control, format or line-separator character (for example a direction override, a
+  zero width character or U+2028), a line below 1, or an expiry below 1 day is an error (#36).
 - AVE lookups use the AVE API (api.aveproject.org) and fall back to the published AVE
   corpus when it is unavailable; list and stats use the cached corpus. Replies name their
   source. api.piranha.bawbel.io no longer resolves (#20).
@@ -35,6 +41,18 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `check_conformance` works with scanner 1.5.1. It returned `Error: Parse error: Extra data` for
+  every manifest, because the scanner prints one JSON object with the result under
+  `conformance`, and the tool read the output as a list of scan results. It now shows the score
+  and grade the scanner reports, the checks that failed and the checks that warn, and counts of
+  passed, failed, warned and skipped checks. "Conformant" is the scanner's own answer; when it is
+  No, the reply names the REQUIRED checks that failed. An error from the scanner is shown as an
+  error, and a reply without a usable score is an error, not a score of 0 (#44).
+- A target whose name starts with a dash is read as a file name. The server put the file after
+  the options without `--`, so `check_conformance("--registry")` reached the scanner as an option
+  and `-manifest.json` was refused with a usage message. The file now follows `--` in every
+  scanner call the server makes. The options of these commands write no file: this is a
+  correctness fix, with no side effect before it (#44).
 - `check_pins` works again with scanner 1.5.1. It ran `bawbel check-pins --format json`, an
   option that command does not have, so every call returned the scanner's usage message. It
   now runs `bawbel check-pins --fail-on-drift` and reads the exit code and the scanner's text
