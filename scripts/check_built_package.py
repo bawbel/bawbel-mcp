@@ -106,6 +106,18 @@ def problem_with(text: str) -> Optional[str]:
     return None
 
 
+def template_uri(template) -> str:
+    """The URI template of a resource template the client returned, under either name of the field.
+
+    fastmcp 4 returns MCP SDK v2 objects: the field is uri_template, and the old name uriTemplate
+    is a bridge that warns and that fastmcp can switch off or remove. fastmcp 3, which
+    pyproject.toml still allows, returns SDK v1 objects that only have uriTemplate. An object with
+    neither name raises AttributeError.
+    """
+    value = getattr(template, "uri_template", None)
+    return str(template.uriTemplate if value is None else value)
+
+
 async def run(base: str, env: dict, work: Path, failures: list) -> None:
     skill = work / "skill.md"
     skill.write_text(SKILL_TEXT, encoding="utf-8")
@@ -154,7 +166,7 @@ async def run(base: str, env: dict, work: Path, failures: list) -> None:
         resources = sorted(str(r.uri) for r in await client.list_resources())
         if resources != EXPECTED_RESOURCES:
             failures.append(f"resources differ. expected {EXPECTED_RESOURCES}, got {resources}")
-        templates = sorted(str(t.uriTemplate) for t in await client.list_resource_templates())
+        templates = sorted(template_uri(t) for t in await client.list_resource_templates())
         if templates != EXPECTED_TEMPLATES:
             failures.append(f"resource templates differ. expected {EXPECTED_TEMPLATES}, got {templates}")
         print(f"tools listed: {len(tools)}")
