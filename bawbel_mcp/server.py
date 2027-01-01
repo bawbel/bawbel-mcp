@@ -7,7 +7,7 @@ the AVE threat intelligence database, and prepare the command that
 records a justified suppression for a person to run.
 
 Tools:
-    scan_content        scan raw content or a file path
+    scan_content        scan raw text content
     scan_server_card    fetch and scan an MCP server-card URL
     scan_creds          credential-focused scan (AVE-2026-00047 and related)
     scan_chain          delegation chain scan (AVE-2026-00048 and related)
@@ -22,8 +22,7 @@ Usage:
     # stdio (Claude Desktop, Claude Code)
     uvx bawbel-mcp
 
-    # Streamable HTTP (remote deployment)
-    uvx bawbel-mcp --transport streamable-http --port 8000
+The server runs over stdio only and reads no command-line arguments.
 """
 
 import json

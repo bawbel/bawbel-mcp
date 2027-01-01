@@ -1,0 +1,41 @@
+name: Package
+
+# Builds the wheel, installs it in a clean environment, starts bawbel-mcp over stdio with a real
+# MCP client, lists the tools and calls each one once. The tests in tests/ import the source tree;
+# this job is the only one that runs what a user installs.
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  built-package:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build the wheel
+        run: pip wheel . --no-deps --wheel-dir dist
+
+      - name: Install the wheel in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+
+      # Not run from the source tree: the working directory is the runner's temp directory, and
+      # the script refuses to run if bawbel_mcp is not imported from site-packages.
+      - name: Start the installed server with an MCP client, list the tools, call each once
+        working-directory: ${{ runner.temp }}
+        run: '"$RUNNER_TEMP/venv/bin/python" -I "$GITHUB_WORKSPACE/scripts/check_built_package.py"'
