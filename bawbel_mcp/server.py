@@ -98,9 +98,15 @@ def _run_bawbel(args: list[str], input_file: Optional[str] = None) -> dict:
             return {"error": raw[:300], "findings": [], "toxic_flows": [], "risk_score": 0}
 
         results = json.loads(raw[start:])
-        if results:
+        if isinstance(results, list) and results and isinstance(results[0], dict):
             return results[0]
-        return {"findings": [], "toxic_flows": [], "risk_score": 0}
+        # An empty list is not a scan with no findings: nothing was reported at all.
+        return {
+            "error": "Scanner returned no result",
+            "findings": [],
+            "toxic_flows": [],
+            "risk_score": 0,
+        }
 
     except subprocess.TimeoutExpired:
         return {"error": "Scan timeout (60s)", "findings": [], "toxic_flows": [], "risk_score": 0}
@@ -160,43 +166,101 @@ def _format_finding(f: dict) -> list[str]:
     return lines
 
 
-def _format_scan_result(result: dict, show_suppressed: bool = False) -> str:
-    """Format a full scan result for human-readable MCP response."""
+RECOMMENDATIONS = ("ALLOW", "REVIEW", "BLOCK")
+
+
+def _result_error(result: dict) -> Optional[str]:
+    """Why a scan result is an error, or None. An error is never shown as a verdict."""
     if result.get("error"):
-        return f"Error: {result['error']}"
+        return str(result["error"])
+    if result.get("has_error"):
+        return "the scanner reported an error for this content"
+    return None
 
-    findings = result.get("findings", [])
-    toxic_flows = result.get("toxic_flows", [])
-    suppressed = result.get("suppressed_findings", [])
-    accepted = result.get("accepted_findings", [])
-    risk_score = result.get("risk_score", 0)
-    max_severity = result.get("max_severity")
 
-    lines = []
+def _verdict_lines(result: dict) -> list[str]:
+    """The first lines of a scan result: the scanner's recommendation and its reason.
 
-    if not findings and not toxic_flows:
-        lines.append("Clean: no findings detected.")
-        lines.append(f"Risk score: {risk_score:.1f}/10")
-        if suppressed:
-            lines.append(
-                f"Note: {len(suppressed)} finding(s) suppressed "
-                "(run scan with no_ignore=True to see all)"
-            )
-        if accepted:
-            lines.append(
-                f"Note: {len(accepted)} accepted risk(s) on file "
-                "(justified suppression active)"
-            )
-        return "\n".join(lines)
+    A missing or unknown recommendation is shown as REVIEW, never as ALLOW.
+    """
+    raw = result.get("recommendation")
+    value = raw.strip().upper() if isinstance(raw, str) else ""
+    lines = [value if value in RECOMMENDATIONS else "REVIEW"]
+    reason = result.get("recommendation_reason")
+    if reason:
+        lines.append(f"Reason: {reason}")
+    if value not in RECOMMENDATIONS:
+        lines.append("The scanner did not return a recommendation, so this result is not an ALLOW.")
+    return lines
 
-    sev_label = max_severity if max_severity else "UNKNOWN"
-    lines.append(f"Risk score: {risk_score:.1f}/10  ({sev_label})")
+
+def _engine_lines(result: dict) -> list[str]:
+    """Which engines ran, and which did not with the reason the scanner gives."""
+    run = [str(e) for e in result.get("engines_run") or []]
+    lines = [f"Engines run: {', '.join(run) if run else 'none reported'}"]
+    skipped = [
+        f"{d.get('engine', '?')} ({d.get('reason') or 'unknown'})"
+        for d in result.get("engines_degraded") or []
+        if isinstance(d, dict)
+    ]
+    if skipped:
+        lines.append(f"Engines that did not run: {', '.join(skipped)}")
+    return lines
+
+
+def _format_scan_result(
+    result: dict,
+    show_suppressed: bool = False,
+    scoped: Optional[dict] = None,
+    scope: str = "",
+) -> str:
+    """Format a scan result for the MCP response. The first line is the recommendation.
+
+    result is the output of `bawbel scan`. For a tool that covers only some rules, scoped is
+    the output of that narrower command and scope names it: the recommendation and the engines
+    come from result (the scanner computes a recommendation only for `bawbel scan`), the
+    findings listed come from scoped.
+    """
+    for r in (result, scoped):
+        error = _result_error(r) if r is not None else None
+        if error:
+            return f"Error: {error}"
+
+    body = scoped if scoped is not None else result
+    findings = body.get("findings", [])
+    toxic_flows = body.get("toxic_flows", [])
+    suppressed = body.get("suppressed_findings", [])
+    accepted = body.get("accepted_findings", [])
+    risk_score = body.get("risk_score") or 0
+    max_severity = body.get("max_severity")
+
+    lines = _verdict_lines(result)
+
+    if scoped is not None:
+        whole_sev = result.get("max_severity")
+        lines.append(
+            f"Scope: the findings below cover {scope} only. "
+            "The recommendation above covers the whole content."
+        )
+        lines.append(
+            f"Whole content: {len(result.get('findings', []))} finding(s), "
+            f"{len(result.get('toxic_flows', []))} toxic flow(s), "
+            f"risk score {(result.get('risk_score') or 0):.1f}/10"
+            + (f" ({whole_sev})" if whole_sev else "")
+            + ". Use scan_content to list them."
+        )
+
+    label = "Risk score of these findings" if scoped is not None else "Risk score"
+    lines.append(f"{label}: {risk_score:.1f}/10" + (f"  ({max_severity})" if max_severity else ""))
     lines.append(
         f"Findings: {len(findings)}  "
         f"Toxic flows: {len(toxic_flows)}  "
-        f"Suppressed: {len(suppressed)}  "
-        f"Accepted: {len(accepted)}"
+        f"Hidden findings: {len(suppressed)}  "
+        f"Accepted risks: {len(accepted)}"
     )
+    lines.extend(_engine_lines(result))
+    if suppressed and not show_suppressed:
+        lines.append("Call again with no_ignore=True to list the hidden findings.")
     lines.append("")
 
     if findings:
@@ -240,16 +304,16 @@ def _format_scan_result(result: dict, show_suppressed: bool = False) -> str:
         lines.append("")
 
     if show_suppressed and suppressed:
-        lines.append("SUPPRESSED FINDINGS")
+        lines.append("HIDDEN FINDINGS")
         lines.append("-" * 50)
         for f in suppressed:
             reason = f.get("suppression_reason", "")
             lines.extend(_format_finding(f))
             if reason:
-                lines.append(f"  Suppressed: {reason}")
+                lines.append(f"  Hidden: {reason}")
             lines.append("")
 
-    return "\n".join(lines)
+    return "\n".join(lines).rstrip("\n")
 
 
 # ── Tools ──────────────────────────────────────────────────────────────────────
@@ -267,9 +331,12 @@ def scan_content(
     Use this to check skill file content, system prompts, MCP tool
     descriptions, or any agentic AI component before using it.
 
-    Returns findings with AVE IDs, AIVSS severity scores, OWASP MCP
-    categories, and links to full remediation guidance. Also detects
-    toxic flows where two findings combine into a complete attack chain.
+    The first line of the result is the scanner's recommendation: ALLOW,
+    REVIEW or BLOCK. Then come the reason, the counts, and the engines that
+    ran and did not run. ALLOW means no findings from the engines that ran.
+    Findings carry AVE IDs, AIVSS severity scores, OWASP MCP categories, and
+    links to remediation guidance. Also detects toxic flows where two
+    findings combine into a complete attack chain.
 
     Args:
         content:   The text content to scan (skill file, system prompt, etc.)
@@ -343,10 +410,9 @@ def scan_server_card(url: str, no_ignore: bool = False) -> str:
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
-    output = [f"Server-card scan: {server_card_url}", ""]
-    output.append(_format_scan_result(result))
+    output = [_format_scan_result(result), "", f"Server-card scan: {server_card_url}"]
 
-    if not result.get("error"):
+    if not _result_error(result):
         output.append("")
         output.append(
             f"Tip: run check_conformance('{url}') to score "
@@ -361,9 +427,11 @@ def scan_creds(content: str, no_ignore: bool = False) -> str:
     """
     Credential-focused scan of skill file content.
 
-    Filters to AVE-2026-00047 (hardcoded credentials) and related
+    Lists findings from AVE-2026-00047 (hardcoded credentials) and related
     rules only. Detects API keys, tokens, passwords, private keys,
-    and URL-embedded credentials.
+    and URL-embedded credentials. The first line is the recommendation of
+    the full scan of the same content, because the scanner computes a
+    recommendation only for a full scan.
 
     Use this when you specifically want to check whether a skill file
     contains hardcoded secrets before adding it to your agent config.
@@ -383,14 +451,13 @@ def scan_creds(content: str, no_ignore: bool = False) -> str:
         tmp_path = f.name
 
     try:
-        args = ["creds"]
-        if no_ignore:
-            args.append("--no-ignore")
-        result = _run_bawbel(args, input_file=tmp_path)
+        flags = ["--no-ignore"] if no_ignore else []
+        scoped = _run_bawbel(["creds"] + flags, input_file=tmp_path)
+        full = _run_bawbel(["scan"] + flags, input_file=tmp_path)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
-    return _format_scan_result(result)
+    return _format_scan_result(full, scoped=scoped, scope="credential rules")
 
 
 @mcp.tool()
@@ -398,9 +465,11 @@ def scan_chain(content: str, no_ignore: bool = False) -> str:
     """
     Delegation chain scan of skill file content.
 
-    Filters to AVE-2026-00048 (unsafe agent delegation) and related
-    rules. Detects sub-agent spawning with inherited permissions and
-    missing trust boundaries.
+    Lists findings from AVE-2026-00048 (unsafe agent delegation) and related
+    rules only. Detects sub-agent spawning with inherited permissions and
+    missing trust boundaries. The first line is the recommendation of the
+    full scan of the same content, because the scanner computes a
+    recommendation only for a full scan.
 
     Use this when evaluating a skill that spawns sub-agents or
     delegates tasks to other agents.
@@ -420,14 +489,13 @@ def scan_chain(content: str, no_ignore: bool = False) -> str:
         tmp_path = f.name
 
     try:
-        args = ["chain"]
-        if no_ignore:
-            args.append("--no-ignore")
-        result = _run_bawbel(args, input_file=tmp_path)
+        flags = ["--no-ignore"] if no_ignore else []
+        scoped = _run_bawbel(["chain"] + flags, input_file=tmp_path)
+        full = _run_bawbel(["scan"] + flags, input_file=tmp_path)
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
-    return _format_scan_result(result)
+    return _format_scan_result(full, scoped=scoped, scope="delegation chain rules")
 
 
 # Unicode categories that change what a person reads or where a line ends: control characters

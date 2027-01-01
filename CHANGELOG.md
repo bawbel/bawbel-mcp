@@ -24,6 +24,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   severity and reports registry scan data as unavailable (#20).
 - Endpoints, timeouts, and limits live in `bawbel_mcp/config.py`, overridable from the
   environment and validated. The User-Agent carries the package version (#20).
+- Requires `bawbel-scanner>=1.5.1`, the version whose scan output the new result format was
+  built and tested against (#34).
 
 ### Fixed
 
@@ -47,6 +49,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   not checked. The result no longer says "Clean" (#38).
 - AVE JSON responses are no longer cut at the 100 KB scan-content limit, which broke a full
   record list; oversized responses fail with a message (#20).
+- The scan tools (`scan_content`, `scan_server_card`, `scan_creds`, `scan_chain`) no longer
+  print "Clean: no findings detected." The first line of a result is now the scanner's
+  recommendation, `ALLOW`, `REVIEW` or `BLOCK`, followed by its reason, the counts (including
+  hidden findings) and the engines that ran and did not run. A scanner error, an empty scan
+  result, or a result without a recommendation is never shown as `ALLOW`. `scan_creds` and
+  `scan_chain` also run the full scan, because the scanner computes a recommendation only for
+  that, and say which rules their findings cover. `scan_server_card` puts the result first and
+  the server-card URL after it (#34).
 
 ---
 

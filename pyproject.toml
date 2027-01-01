@@ -32,12 +32,12 @@ classifiers = [
 
 dependencies = [
     "fastmcp>=3.0.0",
-    "bawbel-scanner>=1.2.2",
+    "bawbel-scanner>=1.5.1",
 ]
 
 [project.optional-dependencies]
 all = [
-    "bawbel-scanner[all]>=1.2.2",
+    "bawbel-scanner[all]>=1.5.1",
 ]
 dev = [
     "pytest>=8.0.0",
