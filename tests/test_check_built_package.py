@@ -31,6 +31,13 @@ def test_a_known_broken_tool_is_a_registered_tool():
     assert set(script.KNOWN_BROKEN) <= set(script.EXPECTED_TOOLS)
 
 
+def test_check_conformance_is_not_on_the_known_broken_list():
+    # check_conformance reads the scanner's real output, so the package check must require
+    # that it works. On the known-broken list it would be required to fail.
+    script = load_script()
+    assert "check_conformance" not in script.KNOWN_BROKEN
+
+
 def test_the_workflow_runs_the_script_from_the_built_wheel():
     text = (ROOT / ".github" / "workflows" / "package.yml").read_text(encoding="utf-8")
     assert "pip wheel" in text
