@@ -45,13 +45,9 @@ EXPECTED_RESOURCES = ["ave://stats"]
 EXPECTED_TEMPLATES = ["ave://record/{ave_id}"]
 
 # A tool that is known to fail with the scanner this package depends on. The script requires it to
-# still fail, so the entry cannot go stale: when the tool works, the script says to delete the entry.
-KNOWN_BROKEN = {
-    "check_conformance": (
-        "the server reads the scanner's JSON as a list, and `bawbel scan-conformance` prints an "
-        "object, so a valid manifest gives 'Parse error: Extra data'"
-    ),
-}
+# still fail, so an entry cannot go stale: when the tool works, the script says to delete the entry.
+# The list is empty now: every tool has to work.
+KNOWN_BROKEN: dict = {}
 
 RECORD = {
     "ave_id": "AVE-2026-00001",
